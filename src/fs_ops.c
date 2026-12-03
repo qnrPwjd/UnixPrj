@@ -116,30 +116,36 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         return -1;
     }
 
-	// 
+	// 기록을 작성할 임시 경로 변수 선언
     char tmp_path[CSYNC_MAX_PATH];
+	// 임시 파일에 기록 작성
     int n = snprintf(tmp_path, sizeof(tmp_path), "%s.csync.tmp.%ld",
                      dst_path, (long)getpid());
+	// 실패했거나, 기록 양이 너무 많다면 에러 출력 후 -1 반환
     if (n < 0 || (size_t)n >= sizeof(tmp_path)) {
         errno = ENAMETOOLONG;
         return -1;
     }
 
+	// 임시 파일 저장 경로, tmp_cap이 정상이라면 출력
     if (tmp_path_out && tmp_cap > 0) {
         snprintf(tmp_path_out, tmp_cap, "%s", tmp_path);
     }
 
+	// 출발 파일을 읽기 전용으로 연다
     int src_fd = open(src_path, O_RDONLY);
     if (src_fd < 0) {
         perror("open(src)");
         return -1;
     }
 
-    /* 원본 파일 체크섬 계산 (csync_hash_fd 내부에서 threshold 이상 시 mmap 활용) */
+    // 원본 파일 체크섬 계산 (csync_hash_fd 내부에서 threshold 이상 시 mmap 활용)
+	// 요약 내용, 그 길이, mmap threshold 변수 선언, 초기화
     uint8_t src_digest[CSYNC_MAX_DIGEST_LEN];
     size_t src_digest_len = 0;
     size_t threshold = (cfg->mmap_threshold > 0) ? cfg->mmap_threshold : CSYNC_MMAP_THRESHOLD;
 
+	// 파일 디스크립터 해싱, 실패시 에러 출력
     if (csync_hash_fd(cfg->hash_alg, src_fd, (size_t)meta->size, threshold,
                       src_digest, sizeof(src_digest), &src_digest_len) < 0) {
         fprintf(stderr, "[fs_ops] failed to hash source: %s\n", src_path);
@@ -147,12 +153,15 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         return -1;
     }
 
+	// 출발 파일 디스크립터 위치 지정. 실패시 파일을 닫고 -1 반환
     if (lseek(src_fd, 0, SEEK_SET) < 0) {
         perror("lseek(src)");
         close(src_fd);
         return -1;
     }
 
+	// 임시 파일 생성을 위한 모드 설정 후 파일 생성. 
+	// 실패시 출발 파일을 닫고 에러 출력 후 -1 반환
     mode_t create_mode = (meta->mode & 07777) ? (meta->mode & 07777) : 0644;
     int tmp_fd = open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC, create_mode);
     if (tmp_fd < 0) {
@@ -161,6 +170,8 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         return -1;
     }
 
+	// 해싱 컨텍스트를 받아옴. 
+	// 실패시 앞에서 연 것 전부 닫고 에러 출력 후 -1 반환 
     csync_hash_ctx_t *hctx = csync_hash_ctx_new(cfg->hash_alg);
     if (!hctx) {
         close(tmp_fd);
@@ -169,6 +180,8 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         return -1;
     }
 
+	// 청크 크기의 메모리 버퍼에 할당.
+	// 실패시 앞에서 연 것 전부 닫고 에러 출력 후 -1 반환
     uint8_t *buf = malloc(CSYNC_CHUNK_SIZE);
     if (!buf) {
         csync_hash_ctx_free(hctx);
@@ -178,36 +191,46 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         return -1;
     }
 
+	// 전부 성공시 이후 진행
     int rc = -1;
     for (;;) {
+		// 청크 크기만큼 파일을 버퍼에 불러와
         ssize_t r = read(src_fd, buf, CSYNC_CHUNK_SIZE);
+		// 잘 불러 왔다면
         if (r > 0) {
+			// 버퍼의 내용을 임시 파일에 작성. 실패시 fail로 이동
             if (write_all(tmp_fd, buf, (size_t)r) < 0) {
                 perror("write(tmp)");
                 goto fail;
             }
+			// 해시값 업데이트. 실패시 fail로 이동 
             if (csync_hash_update(hctx, buf, (size_t)r) < 0) {
                 fprintf(stderr, "[fs_ops] hash update failed\n");
                 goto fail;
             }
+		// EOF라면 루프 탈출
         } else if (r == 0) {
             break;
+		// 시그널 핸들러에 의해 정지되었다면 루프 계속 진행
         } else if (errno == EINTR) {
             continue;
+		// 다 아니라면 에러 출력, fail로 이동
         } else {
             perror("read(src)");
             goto fail;
         }
     }
 
+	// 요약 내용 변수, 길이 변수 선언
     uint8_t written_digest[CSYNC_MAX_DIGEST_LEN];
     size_t written_digest_len = 0;
+	// 마지막으로 해싱. 실패시 fail로 이동
     if (csync_hash_final(hctx, written_digest, sizeof(written_digest), &written_digest_len) < 0) {
         fprintf(stderr, "[fs_ops] hash final failed\n");
         goto fail;
     }
 
-    /* 무결성 검증: 원본 다이제스트와 복사본 다이제스트 대조 */
+    // 무결성 검증: 원본 다이제스트와 복사본 다이제스트 대조
     if (!csync_digest_equals(src_digest, src_digest_len,
                              written_digest, written_digest_len)) {
         fprintf(stderr, "[fs_ops] integrity mismatch for %s\n", src_path);
@@ -215,33 +238,41 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
         goto fail;
     }
 
+	// 임시 파일 강제 기록. 실패시 fail로 이동 
     if (fsync(tmp_fd) < 0) {
         perror("fsync(tmp)");
         goto fail;
     }
 
+	// 임시 파일을 닫음. 실패시 fail로 이동
     if (close(tmp_fd) < 0) {
         tmp_fd = -1;
         perror("close(tmp)");
         goto fail;
     }
+	// 임시 파일 파일 디스크립터 설정
     tmp_fd = -1;
 
-    /* 검증 통과 후 대상 파일로 원자적 교체 */
+    // 검증 통과 후 대상 파일로 원자적 교체. 실패시 fail로 이동
     if (rename(tmp_path, dst_path) < 0) {
         perror("rename(tmp -> dst)");
         goto fail;
     }
 
+	// 출력 다이제스트에 작성된 다이제스트 복사
     memcpy(out_digest, written_digest, written_digest_len);
     *out_digest_len = written_digest_len;
     rc = 0;
+	// 정상 작업 완료. cleanup으로 이동
     goto cleanup;
 
 fail:
+	// 임시 경로 링크 해제
     unlink(tmp_path);
 
 cleanup:
+	// 마무리. 버퍼 비우고 해시 컨텍스트 해제.
+	// 파일 디스크립터 전부 닫기
     free(buf);
     csync_hash_ctx_free(hctx);
     if (tmp_fd >= 0) {

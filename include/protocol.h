@@ -43,7 +43,7 @@ typedef struct{
 // 통신에 보낼 파일 구조체
 typedef struct{
     // 파일 크기
-    uint64_t file_Size;
+    uint64_t file_size;
     // 모드
     uint32_t mode;
     // 시간 (초 단위)

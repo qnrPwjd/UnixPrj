@@ -12,13 +12,13 @@
 #include "sync_job.h"
 
 // 최대 트리 노드 개수
-#define CSYNC_MAX_TREE_NODE 4096
+#define CSYNC_MAX_TREE_NODES 4096
 // 공유 메모리 이름 상수
-#define CSYNC_SHM_NAME	    "/csync_shm_v1"
+#define CSYNC_SHM_NAME	     "/csync_shm_v1"
 // 세마포어 이름 상수
-#define CSYNC_SEM_NAME	    "/csync_sem_v1"
+#define CSYNC_SEM_NAME	     "/csync_sem_v1"
 // 메모리 큐 이름 상수
-#define CSYMC_MQ_NAME	    "/csync_mq_v1"
+#define CSYNC_MQ_NAME	     "/csync_mq_v1"
 
 // 트리 노드 구조체
 typedef struct{
@@ -28,6 +28,8 @@ typedef struct{
     csync_entry_type_t entry_type;
     // 노드 상태
     csync_node_state_t state;
+	// 노드의 크기
+	uint64_t size;
     // 노드 모드
     mode_t mode;
     // 롤백,정리 대상 임시 파일 경로

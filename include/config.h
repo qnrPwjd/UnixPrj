@@ -19,7 +19,7 @@
 # define CSYNC_MMAP_THRESHOLD	(1024U * 1024U)
 
 // 소켓, 복사 청크는 64KiB
-# define CSYNC_CHUNK_SIZE
+# define CSYNC_CHUNK_SIZE		(64U * 1024U)
 
 // csync모드 전환을 위한 enum
 typedef enum{
@@ -35,7 +35,7 @@ typedef enum{
 } csync_hash_alg_t;
 
 // 주요 변수(CLI인자 등)들을 담을 구조체
-typdef struct{
+typedef struct{
     // 동기화 모드
     csync_mode_t mode;
     // 해싱 모드

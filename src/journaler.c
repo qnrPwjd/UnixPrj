@@ -98,7 +98,7 @@ static void rollback_inflight_nodes(const csync_config_t *cfg,
                     unlink(candidate_tmp);
                 }
 				// 노드의 상태를 롤백으로 전환, 롤백 횟수 +1
-                node->state = CSYNC_NODE_ROLLED_BACK;
+                node->state = CSYNC_NODE_ROLLBACK;
                 s->rollback_count++;
 				// wal작성
                 write_wal_line(wal_fp, (*tx_id)++, i + 1ULL, CSYNC_WAL_ROLLBACK,
@@ -198,7 +198,7 @@ int csync_run_journaler(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
             } else if (ev.result_state == CSYNC_NODE_FAILED) {
                 op = CSYNC_WAL_ABORT; // 실패 모드로 재전환
 			// 결과 상태가 롤백이라면
-            } else if (ev.result_state == CSYNC_NODE_ROLLED_BACK) {
+            } else if (ev.result_state == CSYNC_NODE_ROLLBACK) {
                 op = CSYNC_WAL_ROLLBACK; // 롤백 모드로 재전환
             }
 			// 현재 모드 기반으로 wal 기록 작성

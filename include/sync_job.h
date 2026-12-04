@@ -21,12 +21,12 @@ typedef enum{
 
 // 실행할 작업의 종류
 typedef enum{
-    CSYNC_JOB_SYNC_FILE = 1;
+    CSYNC_JOB_SYNC_FILE = 1,
     CSYNC_JOB_SYNC_ATTR,
     CSYNC_JOB_SYNC_DIR,
-    CSYNC_JOB_SYNC_SYNLINK,
+    CSYNC_JOB_SYNC_SYMLINK,
     CSYNC_JOB_DELETE
-} scync_job_type_t;
+} csync_job_type_t;
 
 // 노드 상태
 typedef enum{
@@ -68,9 +68,9 @@ typedef struct{
     // 작업의 종류
     csync_job_type_t job_type;
     // 소스 위치 메타 파일
-    csync_job_meta_t src_meta;
+    csync_file_meta_t src_meta;
     // 목표 위치 메타 파일
-    csync_job_meta_t dst_meta;
+    csync_file_meta_t dst_meta;
     // 목표 위치의 존재 여부
     int has_dst;
 } csync_job_t;

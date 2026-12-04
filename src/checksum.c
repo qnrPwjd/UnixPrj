@@ -1,5 +1,5 @@
 // OpenSSL EVP, xxHash
-##define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
 #include <openssl/evp.h>

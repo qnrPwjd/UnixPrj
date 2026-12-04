@@ -1,0 +1,24 @@
+# ninja log v7
+99	1262	1796389968935090700	CMakeFiles/csync.dir/src/checksum.c.o	34b855978068bb2e
+126	1370	1796391162043913600	CMakeFiles/csync.dir/src/main.c.o	cd8f68a1e302f1ab
+135	1465	1796391162054250800	CMakeFiles/csync.dir/src/master.c.o	3df7ab873efffaf2
+415	1520	1796391162337279800	CMakeFiles/csync.dir/src/net_server.c.o	82f3aacfb4ce48b2
+202	1528	1796391162121181800	CMakeFiles/csync.dir/src/worker.c.o	dc43c72895fdb98a
+178	576	1796392096513493900	CMakeFiles/csync.dir/src/ipc.c.o	36357f31b117db62
+169	439	1796392199524402100	CMakeFiles/csync.dir/src/journaler.c.o	8eb6ffd9a921fe07
+103	588	1796392349479862800	CMakeFiles/csync.dir/src/journaler.c.o	8eb6ffd9a921fe07
+73	675	1796392349449943600	CMakeFiles/csync.dir/src/master.c.o	3df7ab873efffaf2
+112	729	1796392349489196000	CMakeFiles/csync.dir/src/ipc.c.o	36357f31b117db62
+85	759	1796392349464685400	CMakeFiles/csync.dir/src/scanner.c.o	826a4c7719bb434b
+100	819	1796392349476935300	CMakeFiles/csync.dir/src/worker.c.o	dc43c72895fdb98a
+186	1087	1796392821353956200	CMakeFiles/csync.dir/src/fs_ops.c.o	aed9c7c2138e4fa9
+153	1324	1796392821319018000	CMakeFiles/csync.dir/src/main.c.o	cd8f68a1e302f1ab
+166	1388	1796392821335940700	CMakeFiles/csync.dir/src/master.c.o	3df7ab873efffaf2
+172	1457	1796392821339885100	CMakeFiles/csync.dir/src/scanner.c.o	826a4c7719bb434b
+176	1554	1796392821342812400	CMakeFiles/csync.dir/src/worker.c.o	dc43c72895fdb98a
+181	1633	1796392821348090400	CMakeFiles/csync.dir/src/journaler.c.o	8eb6ffd9a921fe07
+197	1699	1796392821365133400	CMakeFiles/csync.dir/src/ipc.c.o	36357f31b117db62
+221	1770	1796392821388796100	CMakeFiles/csync.dir/src/net_client.c.o	17e1211c99fd63de
+189	1891	1796392821357274900	CMakeFiles/csync.dir/src/checksum.c.o	34b855978068bb2e
+209	1922	1796392821381540000	CMakeFiles/csync.dir/src/net_server.c.o	82f3aacfb4ce48b2
+1939	2114	1796392823115828800	csync	b178212e04667636

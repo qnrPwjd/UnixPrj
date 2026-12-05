@@ -72,18 +72,22 @@ typedef struct{
 
 // mq에 실어 보낼 경량 작업 메시지 구조체
 typedef struct {
-	// 작업 아이디
+    // 작업 아이디
     uint64_t job_id;
-	// 파일 트리상의 노드의 인덱스
+    // 파일 트리상의 노드의 인덱스
     uint32_t tree_node_idx;
     // 작업 종류
     csync_job_type_t job_type;
-    // 출발 파일 메타 데이터 타입
-    csync_file_meta_t src_meta;
-    // 도착 파일 메타 데이터 타입
-    csync_file_meta_t dst_meta;
+    // 상대 경로
+    char rel_path[CSYNC_MAX_PATH];
+    // 파일 크기
+    uint64_t size;
+    // 엔트리 종류
+    mode_t mode;
+    // 동기화에 필요한 시간 구조체
+    struct timespec mtime;
     // 도착 파일의 존재 여부
-	int has_dst;
+    int has_dst;
 } csync_mq_job_msg_t;
 
 // 실행 중 이벤트 기록 구조체

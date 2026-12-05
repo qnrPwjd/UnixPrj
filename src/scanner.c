@@ -25,7 +25,7 @@ static int is_stopped(csync_ipc_ctx_t *ipc) {
     if (sem_wait(ipc->sem) == 0) {
 		// 세마포어 정지 요청이 있었는지 여부 확인
         stop = (ipc->shm->stop_requested != 0);
-		// 세마포어 게시
+		// 세마포어 반환
         sem_post(ipc->sem);
     }
     return stop;
@@ -152,12 +152,15 @@ static int enqueue_job(csync_ipc_ctx_t *ipc,
     msg.job_id = (*next_job_id)++;
     msg.tree_node_idx = node_idx;
     msg.job_type = type;
-    msg.src_meta = *src_meta;
-	// 목표 파일과 메타데이터가 존재한다면 기록
-    if (has_dst && dst_meta) {
-        msg.dst_meta = *dst_meta;
-        msg.has_dst = 1;
-    }
+    msg.has_dst = has_dst;
+
+	if(src_meta){
+		snprintf(msg.rel_path, sizeof(msg.rel_path), "%s", src_meta->rel_path);
+		msg.size = src_meta->size;
+		msg.mode = src_meta->mode;
+		msg.mtime = src_meta->mtime;
+	}
+	(void)dst_meta;
 
 	// 프로세스간 통신이 멈추지 않는 동안
     while (!is_stopped(ipc)) {
@@ -335,7 +338,9 @@ static int scan_recursive(const csync_config_t *cfg,
 int csync_run_scanner(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
     uint64_t next_job_id = 1ULL;
 	// 동기화 실행
+	fprintf(stderr, "[scanner] before scan_recursive\n");
     int rc = scan_recursive(cfg, ipc, "", &next_job_id);
+	fprintf(stderr, "[scanner] after scan_recursive\n");
 
 	// 동기화를 마치고
 	// 프로세스간 통신이 정상이고
@@ -345,6 +350,30 @@ int csync_run_scanner(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
     if (ipc && ipc->shm && ipc->sem && sem_wait(ipc->sem) == 0) {
 		// 공유 메모리에 스캔 완료를 알리고
         ipc->shm->scan_complete = 1;
+        // worker의 수를 세서
+        int workers = (cfg && cfg->num_workers > 0)
+                          ? cfg->num_workers
+                          : CSYNC_DEFAULT_WORKERS;
+        // worker들을 순회하면서 
+        for (int i = 0; i < workers; ++i) {
+            // 작업 메세지 구조체를 비우고 작업 종료 상수 할당
+            csync_mq_job_msg_t stop_msg;
+            memset(&stop_msg, 0, sizeof(stop_msg));
+            stop_msg.job_type = CSYNC_JOB_SHUTDOWN;
+        
+            // ipc구조체가 살아있는 동안
+            while (!is_stopped(ipc)) {
+                // 메세지 큐 파일 디스크립터에 정지 메세지를 보냄
+                if (mq_send((mqd_t)ipc->mq_fd, (const char *)&stop_msg, sizeof(stop_msg), 0) == 0) {
+                    break;
+                }
+                // 시그널 핸들러에 의해 정지되면 루프 재개
+                if (errno == EINTR) {
+                    continue;
+                }
+                break;
+            }
+        }
 		// 세마포어 반환
         sem_post(ipc->sem);
     }

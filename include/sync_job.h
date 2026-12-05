@@ -25,7 +25,8 @@ typedef enum{
     CSYNC_JOB_SYNC_ATTR,
     CSYNC_JOB_SYNC_DIR,
     CSYNC_JOB_SYNC_SYMLINK,
-    CSYNC_JOB_DELETE
+    CSYNC_JOB_DELETE,
+	CSYNC_JOB_SHUTDOWN
 } csync_job_type_t;
 
 // 노드 상태

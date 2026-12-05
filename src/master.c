@@ -168,15 +168,15 @@ static void reap_children(pid_t *pids, int count, int *alive_count, int blocking
         for (int i = 0; i < count; i++) {
 	    // pids[i] 가 상태가 변한 자식 프로세스라면
             if (pids[i] == pid) {
-                pids[i] = -1; // 끊어 내고 pids의 길이 줄이기
+                pids[i] = -1; // pid 기록 제거, 길이 -1
                 if (*alive_count > 0) {
                     (*alive_count)--;
                 }
-		// 자식 프로세스가 정상 종료되었다면 출력
+				// 자식 프로세스가 정상 종료되었다면 출력
                 if (WIFEXITED(status)) {
                     fprintf(stderr, "[master] child pid=%d exited with code %d\n",
                             (int)pid, WEXITSTATUS(status));
-		// 자식 프로세스가 시그널에 의해 종료된다면 출력
+				// 자식 프로세스가 시그널에 의해 종료된다면 출력
                 } else if (WIFSIGNALED(status)) {
                     fprintf(stderr, "[master] child pid=%d terminated by signal %d\n",
                             (int)pid, WTERMSIG(status));
@@ -209,6 +209,8 @@ int csync_run_master(const csync_config_t *cfg) {
         return -1;
     }
 
+	signal(SIGPIPE, SIG_IGN);
+
     // ipc 초기화, 에러 발생시 출력 후 -1 반환
     if (csync_ipc_init(&ipc, cfg) < 0) {
         fprintf(stderr, "[master] failed to initialize IPC\n");
@@ -239,7 +241,10 @@ int csync_run_master(const csync_config_t *cfg) {
         goto cleanup;
     }
     if (pid == 0) {
-        // 자식에서는 Master의 쓰기 끝단 닫기 등 역할별 FD 정리 필요
+        if (ipc.worker_to_journal_pipe[1] >= 0) {
+            close(ipc.worker_to_journal_pipe[1]);
+            ipc.worker_to_journal_pipe[1] = -1;
+        }
         _exit(csync_run_journaler(cfg, &ipc) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
     }
     // 프로세스를 pids에 추가
@@ -255,6 +260,10 @@ int csync_run_master(const csync_config_t *cfg) {
         goto cleanup;
     }
     if (pid == 0) {
+        if (ipc.worker_to_journal_pipe[0] >= 0) {
+            close(ipc.worker_to_journal_pipe[0]);
+            ipc.worker_to_journal_pipe[0] = -1;
+        }
         _exit(csync_run_scanner(cfg, &ipc) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
     }
     // 프로세스를 pids에 추가
@@ -271,11 +280,24 @@ int csync_run_master(const csync_config_t *cfg) {
             goto cleanup;
         }
         if (pid == 0) {
+            if (ipc.worker_to_journal_pipe[0] >= 0) {
+                close(ipc.worker_to_journal_pipe[0]);
+                ipc.worker_to_journal_pipe[0] = -1;
+            }
             _exit(csync_run_worker(cfg, &ipc, w) == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
         }
 	// 프로세스를 pids에 추가
         pids[idx++] = pid;
         alive_children++;
+    }
+
+    if (ipc.worker_to_journal_pipe[0] >= 0) {
+        close(ipc.worker_to_journal_pipe[0]);
+        ipc.worker_to_journal_pipe[0] = -1;
+    }
+    if (ipc.worker_to_journal_pipe[1] >= 0) {
+        close(ipc.worker_to_journal_pipe[1]);
+        ipc.worker_to_journal_pipe[1] = -1;
     }
 
     // 메인 감시 루프

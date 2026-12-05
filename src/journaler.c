@@ -158,6 +158,12 @@ int csync_run_journaler(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
         while (off < sizeof(ev)) {
 			// 내용을 읽어와
             ssize_t r = read(read_fd, buf + off, sizeof(ev) - off);
+            int saved_errno = errno;
+            if (r < 0) {
+                fprintf(stderr, "[journaler] pid=%ld r=%zd saved_errno=%d\n",
+                        (long)getpid(), r, saved_errno);
+                fflush(stderr);
+            }
 			// 정상적으로 읽어왔다면 오프셋 증가
             if (r > 0) {
                 off += (size_t)r;
@@ -187,7 +193,7 @@ int csync_run_journaler(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
             break; // 루프 탈출
         }
 
-		// offset이 이벤트 구도체의 크기와 같다면
+		// offset이 이벤트 구조체의 크기와 같다면
         if (off == sizeof(ev)) {
 			// wal 로그 구조체 모드를 커밋 모드로 전환
             csync_wal_op_t op = CSYNC_WAL_COMMIT;

@@ -89,6 +89,51 @@ int csync_append_suffix(char *out, size_t out_cap, const char *src, const char *
                                suffix ? suffix : "");
 }
 
+// dst_path의 상위 디렉토리들을 순차적으로 생성하는 헬퍼
+static int ensure_parent_dirs(const char *file_path) {
+    // 파일 경로가 없거나, 끝자리가 NULL이 아니라면 에러 값 수정 후 종료
+    if (!file_path || file_path[0] == '\0') {
+        errno = EINVAL;
+        return -1;
+    }
+
+    // 버퍼 선언, 버퍼에 경로를 입력
+    char buf[CSYNC_MAX_PATH * 2];
+    if (csync_safe_snprintf(buf, sizeof(buf), "%s", file_path) < 0) {
+        return -1;
+    }
+
+    // 마지막 '/' 뒤의 파일명 부분을 잘라 부모 디렉토리 경로만 남김
+    // 첫번째 '/' 위치를 찾아서, 없거나 그 자체로 경로가 끝이라면 0을 반환
+    char *slash = strrchr(buf, '/');
+    if (!slash || slash == buf) {
+        return 0;
+    }
+    // 경로가 있다면 NULL로 설정
+    *slash = '\0';
+
+    // 버퍼 내 문자열을 순회하면서 
+    for (char *p = buf + 1; *p != '\0'; ++p) {
+        if (*p == '/') { // 슬래시라면
+            *p = '\0'; // 해당 문자를 NULL로 변경
+            // 버퍼에 있는 문자열을 가지고 권한 0755 를 부여한 디렉터리를 만들고 
+            // 이미 있다는 에러가 뜨지 않는다면 다시 해당 문자를 슬래시로 전환
+            if (mkdir(buf, 0755) < 0 && errno != EEXIST) {
+                return -1; // 둘 중 하나라도 문제가 발생한다면 -1 반환
+            }
+            *p = '/';
+        }
+    }
+
+    // 버퍼 내 문자열 순회를 마치고
+    // 다시 디렉터리를 만들고
+    // 이미 있다는 에러가 뜨지 않는다면 그대로 종료
+    if (mkdir(buf, 0755) < 0 && errno != EEXIST) {
+        return -1; // 둘 중 하나라도 문제가 발생한다면 -1 반환
+    }
+    return 0;
+}
+
 // 버퍼에 있는 내용을 파일에 작성
 static int write_all(int fd, const void *buf, size_t len) {
 	// 버퍼의 내용을 가져옴
@@ -230,6 +275,13 @@ int csync_copy_file_atomic(const csync_config_t *cfg,
 	// 출발 파일 디스크립터 위치 지정. 실패시 파일을 닫고 -1 반환
     if (lseek(src_fd, 0, SEEK_SET) < 0) {
         perror("lseek(src)");
+        close(src_fd);
+        return -1;
+    }
+
+    // 부모 디렉터리의 존재를 보장
+    if (ensure_parent_dirs(dst_path) < 0) {
+        perror("ensure_parent_dirs");
         close(src_fd);
         return -1;
     }

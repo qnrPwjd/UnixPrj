@@ -85,7 +85,7 @@ static void rollback_inflight_nodes(const csync_config_t *cfg,
 			// 노드의 상태가 작업이 진행중인 상태라면
             if (node->state == CSYNC_NODE_IN_PROGRESS) {
 				// 완성형 임시 경로 위치의 끝자리가 NULL이라면 링크 해제
-                char full_tmp[CSYNC_MAX_PATH];
+                char full_tmp[CSYNC_MAX_PATH * 2];
                 if (node->tmp_path[0] != '\0') {
                     unlink(node->tmp_path);
 				// 아니라면
@@ -93,7 +93,7 @@ static void rollback_inflight_nodes(const csync_config_t *cfg,
 					// 설정된 목표 경로 + 노드의 상대 경로 출력
                     snprintf(full_tmp, sizeof(full_tmp), "%s/%s", cfg->dst_path, node->rel_path);
 					// 후보 임시 경로 지정 후 링크 해제
-                    char candidate_tmp[CSYNC_MAX_PATH];
+                    char candidate_tmp[CSYNC_MAX_PATH * 2];
                     snprintf(candidate_tmp, sizeof(candidate_tmp), "%s.csync.tmp", full_tmp);
                     unlink(candidate_tmp);
                 }

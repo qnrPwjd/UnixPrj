@@ -457,7 +457,7 @@ static void handle_client_session(int conn_fd, const csync_config_t *cfg) {
 				// 상대 경로가 안전하다면
                 if (is_safe_rel_path(rel_path)) {
 					// 목표 경로 출력
-                    char target[CSYNC_MAX_PATH];
+                    char target[CSYNC_MAX_PATH * 2];
                     snprintf(target, sizeof(target), "%s/%s", cfg->dst_path, rel_path);
 					// 타겟 언링크에 성공 혹은 대상 파일이 없다면
 					// 클라이언트측에 ack를 보냄(대상 파일 삭제됨)

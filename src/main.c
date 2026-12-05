@@ -115,7 +115,7 @@ static int push_dir_recursive(int sock_fd,
                               const char *rel_dir,
                               uint64_t *next_job_id) {
 	// 현재 디렉터리 경로를 기록할 문자열.
-    char cur_dir[CSYNC_MAX_PATH];
+    char cur_dir[CSYNC_MAX_PATH * 2];
 	// 끝자리가 NULL이라면 상대 경로를 그대로, 아니라면 절대 경로를 사용
     if (rel_dir[0] == '\0') {
         snprintf(cur_dir, sizeof(cur_dir), "%s", cfg->src_path);
@@ -143,12 +143,12 @@ static int push_dir_recursive(int sock_fd,
 		// 자손(상대 경로/절대 경로)경로를 받아온다. 
         char rel_child[CSYNC_MAX_PATH];
         char full_child[CSYNC_MAX_PATH];
-        if (rel_dir[0] == '\0') {
-            snprintf(rel_child, sizeof(rel_child), "%s", ent->d_name);
-        } else {
-            snprintf(rel_child, sizeof(rel_child), "%s/%s", rel_dir, ent->d_name);
+        if (csync_join_path(rel_child, sizeof(rel_child), rel_dir, ent->d_name) < 0 ||
+            csync_join_path(full_child, sizeof(full_child), cur_dir, ent->d_name) < 0) {
+            perror("csync_join_path(push)");
+            rc = -1;
+            break;
         }
-        snprintf(full_child, sizeof(full_child), "%s/%s", cur_dir, ent->d_name);
 
 		// stat 구조체 변수에 절대 경로 자손 파일의 stat을 받아온다. 실패시 에러 출력 후 루프 재개
         struct stat st;

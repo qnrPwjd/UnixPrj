@@ -64,4 +64,12 @@ typedef struct{
     int preserve_times;
 } csync_config_t;
 
+// snprintf를 그냥 사용시 문자열 버퍼 크기를 넘어서는 문자열이 들어갈 위험이 있음
+// 사전에 이를 걸러낼 함수 선언
+int csync_safe_snprintf(char *dst, size_t cap, const char *fmt, ...);
+// safe_snprintf를 이용한 문자열(경로) 결합
+int csync_join_path(char *out, size_t out_cap, const char *base, const char *rel);
+// safe_snprintf를 이용한 접미사 결합
+int csync_append_suffix(char *out, size_t out_cap, const char *src, const char *suffix);
+
 #endif

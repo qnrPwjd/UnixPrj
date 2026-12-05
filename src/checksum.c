@@ -18,11 +18,9 @@
 
 #define CSYNC_HASH_IO_BUF_SIZE (64U * 1024U)
 
-/*
- * 실제 해시 계산 상태를 들고 다니는 내부 구조체.
- * 파일을 한 번에 다 읽지 않고 조각(청크) 단위로 넣어가며 계산할 수 있게 해줍니다.
- * 어떤 해시 알고리즘(SHA-256 또는 XXHASH64)을 쓰느냐에 따라 필요한 상태 객체만 사용합니다.
- */
+// 실제 해시 계산 상태를 들고 다니는 내부 구조체.
+// 파일을 한 번에 다 읽지 않고 조각(청크) 단위로 넣어가며 계산할 수 있게 해준다
+// 어떤 해시 알고리즘(SHA-256 또는 XXHASH64)을 쓰느냐에 따라 필요한 상태 객체만 사용한다
 struct csync_hash_ctx {
     csync_hash_alg_t alg;
     EVP_MD_CTX *evp_ctx;        // OpenSSL SHA-256 계산용 컨텍스트
@@ -35,13 +33,15 @@ struct csync_hash_ctx {
 };
 
 // FNV-1a 64비트 해시의 초기 기준값(offset basis)을 반환
+/*
 static uint64_t fnv1a_64_init(void) {
     return 14695981039346656037ULL;
 }
-
+*/
 
 // 데이터 조각(len 바이트)을 순회하며 FNV-1a 해시 값을 갱신
 // 각 바이트를 기존 해시와 XOR 한 뒤, 소수(1099511628211)를 곱해 비트들을 고르게 섞는다.
+/*
 static uint64_t fnv1a_64_update(uint64_t h, const uint8_t *data, size_t len) {
     for (size_t i = 0; i < len; i++) {
         h ^= (uint64_t)data[i];
@@ -49,7 +49,7 @@ static uint64_t fnv1a_64_update(uint64_t h, const uint8_t *data, size_t len) {
     }
     return h;
 }
-
+*/
 
 // 64비트 정수(uint64_t)를 빅엔디안(가장 큰 바이트가 앞쪽) 순서의 8바이트 배열로 변환
 // 시스템의 바이트 순서(리틀/빅 엔디안)와 무관하게 일관된 바이트 배열을 만든다.

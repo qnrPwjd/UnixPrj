@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdarg.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,79 @@
 #include "checksum.h"
 #include "config.h"
 #include "sync_job.h"
+
+// snprintf를 그냥 사용시 문자열 버퍼 크기를 넘어서는 문자열이 들어갈 위험이 있음
+// 이를 걸러내는 안전한 snprintf의 선언
+int csync_safe_snprintf(char *dst, size_t cap, const char *fmt, ...) {
+	// 완성할 문자열이 없거나
+	// 크기 제한이 0 이거나
+	// 지정된 형식이 없다면
+	// 에러 번호를 바꾸고 -1 반환
+    if (!dst || cap == 0 || !fmt) {
+        errno = EINVAL;
+        return -1;
+    }
+
+	// 가변 인자들을 추적할 변수 선언
+    va_list args;
+	// 가변 인자들을 받아옴
+    va_start(args, fmt);
+	// dst에 문자열을 넣어주고
+    int written = vsnprintf(dst, cap, fmt, args);
+	// 가변 인자 추적 중단
+    va_end(args);
+
+	// 내용물을 넣는데 실패했다면
+    if (written < 0) {
+		// 아직 에러가 없다면
+        if (errno == 0) {
+            errno = EIO; // 에러 번호 변경
+        }
+		// 끝자리 NULL 삽입, -1 반환
+        dst[0] = '\0';
+        return -1;
+    }
+
+	// 내용물의 크기가 제한을 넘었다면
+    if ((size_t)written >= cap) {
+        errno = ENAMETOOLONG; // 에러 번호 변경, -1 반환
+        return -1;
+    }
+
+	// 정상 종료
+    return 0;
+}
+
+// safe_snprintf를 이용한 경로 결합
+int csync_join_path(char *out, size_t out_cap, const char *base, const char *rel) {
+	// base에 내용물이 비어있다면
+    if (!base || base[0] == '\0') {
+		// 상대 경로를 그대로 safe_snprintf에 넣음
+        return csync_safe_snprintf(out, out_cap, "%s", rel ? rel : "");
+    }
+	// 이번에는 rel에 내용물이 비어있다면
+    if (!rel || rel[0] == '\0') {
+		// base를 그대로 safe_snprintf에 넣음
+        return csync_safe_snprintf(out, out_cap, "%s", base);
+    }
+
+	// base의 길이를 얻어와
+    size_t blen = strlen(base);
+	// base의 끝자리가 '/' 라면
+    if (base[blen - 1] == '/') {
+		// rel과 그대로 합쳐 경로를 얻고
+        return csync_safe_snprintf(out, out_cap, "%s%s", base, rel);
+    }
+	// 아니라면 사이에 '/'를 끼워 합쳐 경로를 얻는다
+    return csync_safe_snprintf(out, out_cap, "%s/%s", base, rel);
+}
+
+// 경로와 접미사 결합(있는 그대로)
+int csync_append_suffix(char *out, size_t out_cap, const char *src, const char *suffix) {
+    return csync_safe_snprintf(out, out_cap, "%s%s",
+                               src ? src : "",
+                               suffix ? suffix : "");
+}
 
 // 버퍼에 있는 내용을 파일에 작성
 static int write_all(int fd, const void *buf, size_t len) {

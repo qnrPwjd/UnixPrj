@@ -150,11 +150,11 @@ static void update_shm_progress(csync_ipc_ctx_t *ipc,
 // 메세지 큐에서 작업을 받아와 수행
 static void process_single_job(worker_pool_ctx_t *pool, const csync_mq_job_msg_t *job) {
 	// 완전한 출발 경로
-    char src_full[CSYNC_MAX_PATH];
+    char src_full[CSYNC_MAX_PATH * 2];
 	// 완전한 목표 경로
-    char dst_full[CSYNC_MAX_PATH];
+    char dst_full[CSYNC_MAX_PATH * 2];
 	// 기록을 작성할 임시 경로
-    char tmp_path[CSYNC_MAX_PATH] = {0};
+    char tmp_path[CSYNC_MAX_PATH * 2] = {0};
 
 	// 작업 풀에서 설정된 출발 경로 + 출발 위치의 상대 경로 출력
     snprintf(src_full, sizeof(src_full), "%s/%s", pool->cfg->src_path, job->src_meta.rel_path);

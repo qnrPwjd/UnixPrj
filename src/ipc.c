@@ -16,7 +16,7 @@
 #include "ipc.h"
 #include "sync_job.h"
 
-#define CSYNC_MQ_MAXMSG 256L
+#define CSYNC_MQ_MAXMSG 10L
 
 // ipc 구조체 파괴
 void csync_ipc_destroy(csync_ipc_ctx_t *ipc, const csync_config_t *cfg) {
@@ -78,7 +78,7 @@ void csync_ipc_destroy(csync_ipc_ctx_t *ipc, const csync_config_t *cfg) {
 
 // 프로세스간 통신 구조체 초기화
 int csync_ipc_init(csync_ipc_ctx_t *ipc, const csync_config_t *cfg) {
-    (void)cfg; // 설정 구초체 캐스팅
+	(void)cfg; // 설정 구초체 캐스팅
 
 	// ipc 구조체가 잘못 되었다면 -1 반환 후 종료
     if (!ipc) {

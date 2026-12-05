@@ -185,7 +185,7 @@ static int scan_recursive(const csync_config_t *cfg,
                           const char *rel_dir,
                           uint64_t *next_job_id) {
     // 출발 경로를 받아 올 문자열
-	char src_dir[CSYNC_MAX_PATH];
+	char src_dir[CSYNC_MAX_PATH * 2];
 	// 상대 경로 끝자리가 NULL이 아니라면
     if (rel_dir[0] == '\0') {
 		// cfg의 출발 경로를 출력
@@ -223,9 +223,9 @@ static int scan_recursive(const csync_config_t *cfg,
         }
 
 		// 상대 경로, 출발 경로, 목표 경로의 자손 경로를 받을 문자열
-        char rel_child[CSYNC_MAX_PATH];
-        char src_child[CSYNC_MAX_PATH];
-        char dst_child[CSYNC_MAX_PATH];
+        char rel_child[CSYNC_MAX_PATH * 2];
+        char src_child[CSYNC_MAX_PATH * 2];
+        char dst_child[CSYNC_MAX_PATH * 2];
 
 		// 상대 경로 첫자리가 NULL이라면
         if (rel_dir[0] == '\0') {

@@ -351,9 +351,7 @@ int csync_run_scanner(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
 		// 공유 메모리에 스캔 완료를 알리고
         ipc->shm->scan_complete = 1;
         // worker의 수를 세서
-        int workers = (cfg && cfg->num_workers > 0)
-                          ? cfg->num_workers
-                          : CSYNC_DEFAULT_WORKERS;
+        int workers = (cfg && cfg->num_workers > 0) ? cfg->num_workers : 1;
         // worker들을 순회하면서 
         for (int i = 0; i < workers; ++i) {
             // 작업 메세지 구조체를 비우고 작업 종료 상수 할당

@@ -458,10 +458,7 @@ int csync_run_worker(const csync_config_t *cfg, csync_ipc_ctx_t *ipc, int worker
     pool.cfg = cfg;
     pool.ipc = ipc;
     pool.worker_id = worker_id;
-    /* The scanner sends one shutdown message per worker process. Keep one
-       queue consumer per process so every process consumes its sentinel;
-       extra consumers would remain blocked in mq_receive(). */
-    pool.thread_count = 1;
+    pool.thread_count = 2; // 해싱/복사 병렬 처리를 위한 워커 내부 쓰레드 수
     pthread_mutex_init(&pool.mq_mtx, NULL); // 뮤텍스 초기화
 
 	// 프로세스간 통신 구조체가 정상이고

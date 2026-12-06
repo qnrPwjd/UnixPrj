@@ -259,6 +259,58 @@ static int scan_recursive(const csync_config_t *cfg,
             break;
         }
 
+        // 충돌 발생 여부 판단
+        int is_conflict = 0;
+        if (has_dst) {
+            if (src_meta.entry_type != dst_meta.entry_type) {
+                is_conflict = 1;
+            } else if (src_meta.entry_type == CSYNC_ENTRY_FILE &&
+                       (src_meta.size != dst_meta.size ||
+                        src_meta.mtime.tv_sec != dst_meta.mtime.tv_sec ||
+                        src_meta.mtime.tv_nsec != dst_meta.mtime.tv_nsec)) {
+                is_conflict = 1;
+            }
+        }
+
+        // 충돌이 발생했다면
+        if (is_conflict) {
+            // 충돌한 작업 아이디를 받아와
+            uint64_t conflict_job_id = (*next_job_id)++;
+            // 세마포어를 얻어와서 노드의 상태 변경
+            if (ipc && ipc->shm && ipc->sem && sem_wait(ipc->sem) == 0) {
+                ipc->shm->nodes[node_idx].state = CSYNC_NODE_CONFLICT;
+                ipc->shm->conflict_count++;
+                ipc->shm->done_jobs++;
+                sem_post(ipc->sem);
+            }
+        
+            // wal기록을 만들어 journaler에 전달
+            if (ipc && ipc->worker_to_journal_pipe[1] >= 0) {
+                csync_journal_event_t ev;
+                memset(&ev, 0, sizeof(ev));
+                ev.job_id = conflict_job_id;
+                ev.tree_node_idx = node_idx;
+                ev.result_state = CSYNC_NODE_CONFLICT;
+                ev.err_code = 0;
+                snprintf(ev.rel_path, sizeof(ev.rel_path), "%s", src_meta.rel_path);
+                snprintf(ev.detail, sizeof(ev.detail), "conflict detected");
+            
+                size_t off = 0;
+                const uint8_t *buf = (const uint8_t *)&ev;
+                while (off < sizeof(ev)) {
+                    ssize_t w = write(ipc->worker_to_journal_pipe[1], buf + off, sizeof(ev) - off);
+                    if (w > 0) {
+                        off += (size_t)w;
+                    } else if (w < 0 && errno == EINTR) {
+                        continue;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+
 		// 출발 엔트리가 디렉터리라면
         if (src_meta.entry_type == CSYNC_ENTRY_DIR) {
 			// 목표 디렉터리가 없거나 목표 엔트리의 타입이 디렉터리가 아닐 경우
@@ -334,26 +386,108 @@ static int scan_recursive(const csync_config_t *cfg,
     return is_stopped(ipc) ? -1 : 0;
 }
 
+// 파일 삭제에 사용 할 함수
+static int scan_deletions_recursive(const csync_config_t *cfg,
+                                    csync_ipc_ctx_t *ipc,
+                                    const char *rel_dir,
+                                    uint64_t *next_job_id) {
+    // 목표 디렉터리 받아오기
+    char dst_dir[CSYNC_MAX_PATH * 2];
+    if (rel_dir[0] == '\0') {
+        snprintf(dst_dir, sizeof(dst_dir), "%s", cfg->dst_path);
+    } else {
+        snprintf(dst_dir, sizeof(dst_dir), "%s/%s", cfg->dst_path, rel_dir);
+    }
+
+    // 목표 디렉터리 열기
+    DIR *dir = opendir(dst_dir);
+    if (!dir) {
+        return (errno == ENOENT) ? 0 : -1;
+    }
+
+    // 엔트리 구조체 선언
+    struct dirent *ent;
+    // 프로세스간 통신이 살이있는 동안
+    while (!is_stopped(ipc)) {
+        errno = 0;
+        // 디렉터리를 엔트리에 넣고
+        ent = readdir(dir);
+        if (!ent) {
+            if (errno != 0) {
+                perror("readdir(dst)");
+            }
+            break;
+        }
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+            continue;
+        }
+
+        // 자손 경로를 가져옴
+        char rel_child[CSYNC_MAX_PATH * 2];
+        char src_child[CSYNC_MAX_PATH * 2];
+        char dst_child[CSYNC_MAX_PATH * 2];
+
+        // 출발 경로, 자손 경로 채우기
+        if (rel_dir[0] == '\0') {
+            snprintf(rel_child, sizeof(rel_child), "%s", ent->d_name);
+        } else {
+            snprintf(rel_child, sizeof(rel_child), "%s/%s", rel_dir, ent->d_name);
+        }
+        snprintf(src_child, sizeof(src_child), "%s/%s", cfg->src_path, rel_child);
+        snprintf(dst_child, sizeof(dst_child), "%s/%s", dst_dir, ent->d_name);
+
+        // 목표 파일 메타데이터 구조체 가져와 채우기
+        csync_file_meta_t dst_meta;
+        if (fill_meta_from_lstat(dst_child, rel_child, &dst_meta) < 0) {
+            continue;
+        }
+
+        // 하위 항목을 먼저 정리하도록 디렉터리는 먼저 재귀 탐색
+        if (dst_meta.entry_type == CSYNC_ENTRY_DIR) {
+            scan_deletions_recursive(cfg, ipc, rel_child, next_job_id);
+        }
+
+        // src 측에 동일 경로가 없으면 삭제 대상
+        struct stat src_st;
+        if (lstat(src_child, &src_st) < 0 && errno == ENOENT) {
+            uint32_t node_idx = 0;
+            if (register_shm_node(ipc, &dst_meta, &node_idx) == 0) {
+                enqueue_job(ipc, next_job_id, node_idx, CSYNC_JOB_DELETE,
+                            &dst_meta, NULL, 1);
+            }
+        }
+    }
+
+    closedir(dir);
+    return is_stopped(ipc) ? -1 : 0;
+}
+
 // 스캐너 실행
 int csync_run_scanner(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
     uint64_t next_job_id = 1ULL;
 	// 동기화 실행
-	fprintf(stderr, "[scanner] before scan_recursive\n");
+	//fprintf(stderr, "[scanner] before scan_recursive\n");
     int rc = scan_recursive(cfg, ipc, "", &next_job_id);
-	fprintf(stderr, "[scanner] after scan_recursive\n");
+	//fprintf(stderr, "[scanner] after scan_recursive\n");
+    scan_deletions_recursive(cfg, ipc, "", &next_job_id);
 
 	// 동기화를 마치고
 	// 프로세스간 통신이 정상이고
 	// 공유 메모리가 정상이며
-	// 세마포어 상태가 정상이고
-	// 세마포어를 받아 왔다면
-    if (ipc && ipc->shm && ipc->sem && sem_wait(ipc->sem) == 0) {
-		// 공유 메모리에 스캔 완료를 알리고
-        ipc->shm->scan_complete = 1;
+	// 세마포어 상태가 정상이라면
+    if (ipc && ipc->shm && ipc->sem) {
+		// 세마포어를 받아와
+		if(sem_wait(ipc->sem) == 0){
+			// 공유 메모리에 스캔 완료를 알리고
+        	ipc->shm->scan_complete = 1;
+			// 세마포어 반환
+			sem_post(ipc->sem);
+		}
+
         // worker의 수를 세서
         int workers = (cfg && cfg->num_workers > 0) ? cfg->num_workers : 1;
         // worker들을 순회하면서 
-        for (int i = 0; i < workers; ++i) {
+        for (int i = 0; i < workers * 2; ++i) {
             // 작업 메세지 구조체를 비우고 작업 종료 상수 할당
             csync_mq_job_msg_t stop_msg;
             memset(&stop_msg, 0, sizeof(stop_msg));
@@ -372,8 +506,6 @@ int csync_run_scanner(const csync_config_t *cfg, csync_ipc_ctx_t *ipc) {
                 break;
             }
         }
-		// 세마포어 반환
-        sem_post(ipc->sem);
     }
 
 	// 프로세스간 통신 종료 여부 반환

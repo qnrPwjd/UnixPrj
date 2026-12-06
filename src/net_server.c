@@ -122,6 +122,28 @@ static int is_safe_rel_path(const char *rel_path) {
     return 1;
 }
 
+// 부모 디렉터리가 있는 상황을 보장한다
+static int ensure_parent_dirs(const char *file_path) {
+    // 버퍼를 만들어서
+    char buf[CSYNC_MAX_PATH * 2];
+    // 버퍼에 경로를 넣는다. 실패시 -1 반환 후 종료
+    if (snprintf(buf, sizeof(buf), "%s", file_path) >= (int)sizeof(buf)) {
+        return -1;
+    }
+
+    // 맨 앞 '/' 이후부터 경로 구분자 '/'를 만나면 상위 디렉터리를 차례로 생성
+    for (char *p = buf + 1; *p != '\0'; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(buf, 0755) < 0 && errno != EEXIST) {
+                return -1;
+            }
+            *p = '/';
+        }
+    }
+    return 0;
+}
+
 // 서버 -> 클라이언트로 ack 프레임을 보낸다
 static int send_ack_frame(int conn_fd,
                           uint16_t msg_type,
@@ -309,6 +331,13 @@ static void handle_client_session(int conn_fd, const csync_config_t *cfg) {
             snprintf(rctx.dst_path, sizeof(rctx.dst_path), "%s/%s", cfg->dst_path, rel_path);
             snprintf(rctx.tmp_path, sizeof(rctx.tmp_path), "%s.csync.tmp.%ld.%llu",
                      rctx.dst_path, (long)getpid(), (unsigned long long)job_id);
+
+            // 부모 디렉터리가 있는 상황을 보장
+            if (ensure_parent_dirs(rctx.tmp_path) < 0) {
+                send_ack_frame(conn_fd, CSYNC_MSG_NACK, job_id, errno, "mkdir parent failed");
+                reset_recv_file_ctx(&rctx, 1);
+                continue;
+            }
 
 			// 모드를 가져와 권한 조정
             mode_t cmode = (mode & 07777U) ? (mode & 07777U) : 0644U;

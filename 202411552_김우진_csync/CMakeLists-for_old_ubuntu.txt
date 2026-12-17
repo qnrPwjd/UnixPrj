@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.16)
+project(csync VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+# 경고 옵션 및 디버그/최적화 기본값
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# 선택적 해시 백엔드 옵션 (xxhash 사용 여부)
+option(CSYNC_ENABLE_XXHASH "Enable xxhash checksum support" ON)
+
+# POSIX 스레드 및 실시간 확장(mqueue, shm, sem, clock_gettime) 탐지
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
+find_library(RT_LIBRARY rt)
+if(NOT RT_LIBRARY)
+    # glibc 2.34+ 등 rt가 libc에 통합된 환경 대비 폴백
+    set(RT_LIBRARY "")
+endif()
+
+find_library(MATH_LIBRARY m)
+if(NOT MATH_LIBRARY)
+    set(MATH_LIBRARY "")
+endif()
+
+# 소스 파일 목록 (실제 파일 구성에 맞게 조정)
+file(GLOB_RECURSE CSYNC_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
+)
+
+add_executable(csync ${CSYNC_SOURCES})
+
+target_include_directories(csync PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+
+# POSIX 매크로 및 기능 테스트 매크로 일관성 확보
+target_compile_definitions(csync PRIVATE
+    _POSIX_C_SOURCE=200809L
+)
+
+# xxhash 라이브러리 연결 (설치된 환경 기준)
+if(CSYNC_ENABLE_XXHASH)
+    find_path(XXHASH_INCLUDE_DIR xxhash.h)
+    find_library(XXHASH_LIBRARY xxhash)
+    if(XXHASH_INCLUDE_DIR AND XXHASH_LIBRARY)
+        target_include_directories(csync PRIVATE "${XXHASH_INCLUDE_DIR}")
+        target_link_libraries(csync PRIVATE "${XXHASH_LIBRARY}")
+        target_compile_definitions(csync PRIVATE CSYNC_HAVE_XXHASH=1)
+    else()
+        message(WARNING "xxhash not found; building without CSYNC_HAVE_XXHASH")
+    endif()
+endif()
+
+# 구버전 glibc 환경 호환성을 위해 Threads::Threads 및 rt 명시적 링크
+target_link_libraries(csync PRIVATE
+    Threads::Threads
+    ${RT_LIBRARY}
+    ${MATH_LIBRARY}
+)
